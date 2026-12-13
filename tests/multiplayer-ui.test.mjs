@@ -7,7 +7,7 @@ function harness(){
  const element={addEventListener(){}};
  const context=vm.createContext({E,document:{querySelector:()=>element,addEventListener(){}},localStorage:{setItem(){}},crypto:{randomUUID:()=> 'same-request'},setTimeout(){},AbortSignal});
  const source=fs.readFileSync(new URL('../public/multiplayer.mjs',import.meta.url),'utf8').replace("import * as E from './engine.mjs';",'').replace(/boot\(\);\s*$/,'');
- vm.runInContext(source+`\nrender=()=>{};notify=()=>{};session={code:'ABCDEFGH',token:'test'};state={code:'ABCDEFGH',version:5,you:0,hand:[{id:'a',rank:8,suit:'clubs'},{id:'b',rank:2,suit:'hearts'}],game:{round:0,turn:0,phase:'play',roundOver:false,players:[{down:false}]}};`,context);
+ vm.runInContext(source+`\nglobalThis.realRender=render;render=()=>{};notify=()=>{};session={code:'ABCDEFGH',token:'test'};state={code:'ABCDEFGH',version:5,you:0,hand:[{id:'a',rank:8,suit:'clubs'},{id:'b',rank:2,suit:'hearts'}],game:{round:0,turn:0,phase:'play',roundOver:false,players:[{down:false}]}};`,context);
  return code=>vm.runInContext(code,context);
 }
 test('multiplayer sorting supports rank and suit without changing selected cards',()=>{
@@ -22,4 +22,14 @@ test('discard retries a version conflict once with the same move ID',async()=>{
 test('a discard conflict does not retry after the turn changes',async()=>{
  const run=harness();run(`let attempts=0;api=async input=>{if(input.op==='view')return {...state,version:6,game:{...state.game,turn:1}};attempts++;throw Object.assign(Error('Conflict'),{status:409});};`);
  assert.equal(await run("move('discard',{card:'a'})"),false);assert.equal(run('attempts'),1);
+});
+
+test('custom multiplayer order preserves selected cards and survives later sorting',()=>{
+ const run=harness();run("order=['a','b'];selected.add('a');moveHandCard('a','b',true)");assert.equal(run('order.join()'),'b,a');assert.equal(run('sortMode'),'manual');assert.equal(run("selected.has('a')"),true);assert.equal(run("moveHandCard('missing','a')"),false);
+});
+test('eight-player round four reserves three groups per player without exposing spectator hand controls',()=>{
+ const run=harness();run(`const g=E.newGame(Array.from({length:8},(_,i)=>'P'+i));g.round=3;state={code:'ABCDEFGH',version:1,you:-1,spectator:true,host:false,hostId:0,members:[],hand:[],game:{...g,stockCount:g.stock.length,discard:g.discard.at(-1),players:g.players.map(p=>({...p,count:p.hand.length}))}};lastSignature='';realRender();`);
+ assert.equal(run("(root.innerHTML.match(/class=\"owner-panel/g)||[]).length"),8);
+ assert.equal(run("(root.innerHTML.match(/data-slots=\"3\"/g)||[]).length"),8);
+ assert.equal(run("root.innerHTML.includes('Spectator view')"),true);assert.equal(run("root.innerHTML.includes('data-action=\"discard\"')"),false);
 });

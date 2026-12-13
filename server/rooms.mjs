@@ -6,8 +6,8 @@ export const tokenHash=token=>{need(typeof token==='string'&&/^[a-f0-9]{64}$/.te
 const equal=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const nameOf=name=>{need(typeof name==='string','Enter your name.');const n=name.trim().replace(/[\u0000-\u001f\u007f]/g,'');need(n.length>=1&&n.length<=24,'Use a name of 1–24 characters.');return n;};
 export function seat(room,token){const hash=tokenHash(token),id=room.members.findIndex(m=>equal(m.key,hash));need(id>=0,'This device does not have a seat in this room.',401);return id;}
-export function createRoom(code,name,token,now=Date.now()){need(/^[A-HJ-NP-Z2-9]{8}$/.test(code),'Invalid room code.');return {code,members:[{name:nameOf(name),key:tokenHash(token)}],game:null,buyers:[],seen:[],createdAt:now};}
-export function joinRoom(room,name,token){const hash=tokenHash(token);if(room.members.some(m=>equal(m.key,hash)))return;need(!room.game,'This game has already started.',409);need(room.members.length<4,'This first multiplayer version supports four seats.',409);const n=nameOf(name);need(!room.members.some(m=>m.name.toLowerCase()===n.toLowerCase()),'That name is already seated.');room.members.push({name:n,key:hash});}
+export function createRoom(code,name,token,now=Date.now()){need(/^[A-HJ-NP-Z2-9]{8}$/.test(code),'Invalid room code.');return {hostId:0,pausedAt:null,spectators:[],code,members:[{name:nameOf(name),key:tokenHash(token)}],game:null,buyers:[],seen:[],createdAt:now};}
+export function joinRoom(room,name,token){const hash=tokenHash(token);if(room.members.some(m=>equal(m.key,hash)))return;need(!room.game,'This game has already started.',409);need(room.members.length<8,'This room supports up to eight players.',409);const n=nameOf(name);need(!room.members.some(m=>m.name.toLowerCase()===n.toLowerCase()),'That name is already seated.');room.members.push({name:n,key:hash});}
 const rng=()=>randomInt(0,0x100000000)/0x100000000;
 function buyAllowed(room,id){const g=room.game;return !g.roundOver&&g.phase==='reaction'&&g.reaction.discarder!==id&&g.reaction.next!==id&&g.players[id].buys<3;}
 function awardBuy(room,id){
@@ -18,16 +18,21 @@ function awardBuy(room,id){
  const penalty=g.stock.pop();g.players[id].hand.push(offered,penalty);g.players[id].buys++;E.log(g,`${g.players[id].name} bought ${E.cardLabel(offered)} plus one penalty card.`);E.endReaction(g);room.buyers=[];
 }
 export function settle(room,now=Date.now()){
- const g=room.game;if(!g||g.phase!=='reaction'||now<g.reaction.expiresAt)return false;
+ const g=room.game;if(room.pausedAt!=null||!g||g.phase!=='reaction'||now<g.reaction.expiresAt)return false;
  const next=g.reaction.next,n=g.players.length;
  const candidates=room.buyers.filter(id=>buyAllowed(room,id)).sort((a,b)=>(a-next+n)%n-(b-next+n)%n);
  if(candidates.length)awardBuy(room,candidates[0]);else{E.endReaction(g);room.buyers=[];}return true;
 }
 export function apply(room,id,action,payload={},now=Date.now()){
  need(Number.isInteger(id)&&id>=0&&id<room.members.length,'Invalid seat.',401);
- if(action==='start'){need(id===0,'Only the host can deal.',403);need(!room.game,'This room has already started.',409);need(room.members.length>=2,'Wait for at least one other player.');room.game=E.newGame(room.members.map(m=>m.name),rng);return;}
- const g=room.game;need(g,'Wait for the host to deal.',409);settle(room,now);
- if(action==='next-round'){need(id===0,'Only the host can deal the next round.',403);E.nextRound(g,rng);room.buyers=[];return;}
+ if(action==='transfer-host'){need(id===(room.hostId??0),'Only the host can transfer control.',403);need(Number.isInteger(payload.seat)&&room.members[payload.seat],'Choose a seated player.');room.hostId=payload.seat;return;}
+ if(action==='replace-seat'){need(id===(room.hostId??0),'Only the host can replace a device.',403);need(Number.isInteger(payload.seat)&&room.members[payload.seat]&&payload.seat!==id,'Choose another seated player.');const hash=tokenHash(payload.token);need(!room.members.some(m=>m.key===hash)&&!(room.spectators||[]).some(m=>m.key===hash),'Use a new device key.');room.members[payload.seat].key=hash;return;}
+ if(action==='start'){need(id===(room.hostId??0),'Only the host can deal.',403);need(!room.game,'This room has already started.',409);need(room.members.length>=2,'Wait for at least one other player.');room.game=E.newGame(room.members.map(m=>m.name),rng);return;}
+ const g=room.game;need(g,'Wait for the host to deal.',409);
+ if(action==='pause'){need(id===(room.hostId??0),'Only the host can pause.',403);need(!g.roundOver,'The round is already over.');if(room.pausedAt==null){settle(room,now);room.pausedAt=now;room.pauseRemaining=g.reaction?Math.max(0,g.reaction.expiresAt-now):0;}return;}
+ if(action==='resume'){need(id===(room.hostId??0),'Only the host can resume.',403);if(room.pausedAt!=null){if(g.reaction)g.reaction.expiresAt=now+(room.pauseRemaining||0);room.pausedAt=null;}return;}
+ need(room.pausedAt==null,'The host has paused the game.',409);settle(room,now);
+ if(action==='next-round'){need(id===(room.hostId??0),'Only the host can deal the next round.',403);E.nextRound(g,rng);room.buyers=[];return;}
  const ids=payload.ids;const safeIds=()=>{need(Array.isArray(ids)&&ids.length<=30&&ids.every(x=>typeof x==='string'),'Choose cards from your hand.');return ids;};
  if(action==='draw-discard'&&g.phase==='reaction'){need(g.reaction.next===id,'The next player has first refusal.');need(!g.reaction.passed,'You already passed on this discard.');E.endReaction(g);room.buyers=[];E.draw(g,id,'discard',rng);}
  else if(action==='pass-discard'){need(g.phase==='reaction'&&g.reaction.next===id,'Only the next player can pass.');
@@ -45,8 +50,8 @@ export function apply(room,id,action,payload={},now=Date.now()){
  E.assertIntegrity(g);
 }
 export function view(room,id,version){
- const g=room.game;return {code:room.code,version,you:id,host:id===0,members:room.members.map((m,i)=>({id:i,name:m.name})),status:g?'playing':'waiting',hand:g?g.players[id].hand:[],game:g?{
- round:g.round,dealer:g.dealer,turn:g.turn,phase:g.phase,roundOver:g.roundOver,finished:g.finished,lastWinner:g.lastWinner,claimant:g.claimant??null,
+ const g=room.game;return {code:room.code,version,you:id,spectator:id<0,hostId:room.hostId??0,host:id===(room.hostId??0),spectatorCount:(room.spectators||[]).length,members:room.members.map((m,i)=>({id:i,name:m.name})),status:g?'playing':'waiting',hand:g&&id>=0?g.players[id].hand:[],game:g?{
+ paused:room.pausedAt!=null,round:g.round,dealer:g.dealer,turn:g.turn,phase:g.phase,roundOver:g.roundOver,finished:g.finished,lastWinner:g.lastWinner,claimant:g.claimant??null,
  players:g.players.map(p=>({id:p.id,name:p.name,score:p.score,count:p.hand.length,down:p.down,buys:p.buys})),melds:g.melds,discard:g.discard.at(-1)??null,stockCount:g.stock.length,
  reaction:g.reaction?{next:g.reaction.next,discarder:g.reaction.discarder,expiresAt:g.reaction.expiresAt,passed:!!g.reaction.passed,buyers:[...room.buyers]}:null,roundScores:g.roundScores,history:g.history.slice(-8)
  }:null};
@@ -59,7 +64,10 @@ export async function execute(store,request,now=Date.now()){
  }
  for(let attempt=0;attempt<6;attempt++){
   const row=await store.get(code);need(row&&Date.parse(row.expires_at)>now,'Room not found or expired.',404);const state=structuredClone(row.state);
+  if(op==='spectate'){state.spectators??=[];const hash=tokenHash(token);if(!state.spectators.some(m=>m.key===hash)){need(state.spectators.length<16,'This room has enough spectators.');state.spectators.push({name:nameOf(name),key:hash});if(await store.cas(code,row.version,state))return view(state,-1,row.version+1);continue;}return view(state,-1,row.version);}
   if(op==='join'){joinRoom(state,name,token);const id=seat(state,token);if(JSON.stringify(state)===JSON.stringify(row.state))return view(state,id,row.version);if(await store.cas(code,row.version,state))return view(state,id,row.version+1);continue;}
+  const hash=tokenHash(token),watching=(state.spectators||[]).some(m=>m.key===hash);
+  if(watching){need(op==='view','Spectators can only watch the table.',403);return view(state,-1,row.version);}
   const id=seat(state,token);const settled=settle(state,now);
   if(settled){
    if(await store.cas(code,row.version,state)){if(op==='action'&&!state.seen.some(x=>x.id===id&&x.requestId===requestId))throw new RoomError('The claim window ended. Review the table and try again.',409);}
