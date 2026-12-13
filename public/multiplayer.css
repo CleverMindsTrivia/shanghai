@@ -16,3 +16,4 @@
 @media(max-width:520px){#mp-app .owner-panel{grid-template-columns:74px minmax(0,1fr);padding:5px;gap:5px}#mp-app .owner-melds{gap:4px}#mp-app .meld{padding:6px 5px}#mp-app .owner-heading{font-size:12px}#mp-app .meld strong{font-size:19px}#mp-app .owner-melds[data-slots="3"] .meld strong{font-size:16px}#mp-app .meld small{font-size:9px}#mp-app .meld-placeholder strong{font-size:12px}.mp-entry{margin:16px auto}#mp-app .hand-bottom{flex-wrap:wrap}#mp-app .hand-bottom>span{font-size:11px}}
 
 #mp-app .owner-grid{grid-template-rows:none}#mp-app .playing .meld{height:auto;min-height:50px}#mp-app .hand .card{touch-action:none}#mp-app .hand-card .hand-index{white-space:nowrap}#mp-app .game-main{min-width:0}
+#mp-app .hand-tools label{display:flex;align-items:center;gap:5px;font-size:11px}#mp-app .hand-tools label select{display:inline-block}
