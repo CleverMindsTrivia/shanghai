@@ -44,13 +44,13 @@ There are no environment variables or backend services in this practice version.
 
 ## Practice limitations and next stage
 
-This is not online multiplayer yet. Computer opponents do not buy or call Shanghai; they always decline purchases, leaving the eligible human player priority. The four-second reaction window is a practice UI choice, not a finalized multiplayer timing rule. The local engine accepts the first completed buy/Shanghai action; family-room turn-order arbitration needs an authoritative backend.
+The practice page uses computer opponents. Choose Multiplayer on the home page for online rooms. Computer opponents do not buy or call Shanghai; they always decline purchases, leaving the eligible human player priority. The four-second reaction window is a practice UI choice, not a finalized multiplayer timing rule. The local engine accepts the first completed buy/Shanghai action; family-room turn-order arbitration is handled by the separate authoritative room backend.
 
 Jokers are excluded until the optional wild-card restrictions and point value are confirmed. The family’s regular scoring is 2–9 = 5, 10/J/Q/K = 10, ace = 15.
 
 The current cards use a clean traditional suit design. Family portrait artwork will be integrated after its visible center seams have been repaired. No prior print exports are bundled or altered.
 
-Planned multiplayer work: private room codes, player credentials, server-only deck and opponent hands, transactional turn and buy/Shanghai arbitration, Supabase authorization and realtime updates, reconnecting, room cleanup, and multi-device testing. Never send the whole practice game object to multiplayer clients: it contains the full deck and all hands.
+Multiplayer includes private room codes, server-only hands/deck, transactional turn and buy/Shanghai arbitration, hashed seat credentials, polling synchronization, private recovery codes, host transfer, device replacement, pause, spectators, rate limits and hourly expired-room cleanup. Physical-device audio/touch testing remains a release verification step. Never send the whole practice game object to multiplayer clients: it contains the full deck and all hands.
 
 ## Family character assignments
 
@@ -90,3 +90,7 @@ Validation: engine and application unit tests cover all seven rounds, buying/Sha
 Hold a card for about a third of a second on touch screens, then drag it to an insertion marker in either row. With a mouse, drag directly. Release outside the hand or press Escape to cancel. A normal tap still selects; a completed drag does not change selection or play/discard cards. The saved order persists across draws, buys, and refreshes. Suit/Rank sorting remains available. Keyboard alternative: focus a card and use Alt+Left or Alt+Right to move it one position.
 
 Automated coverage verifies ordering across rows, preservation of private staged groups and selection, new-card markers, persistence after refresh, and unchanged physical cards/scores. Touch gestures on iOS still need real-device verification.
+
+## Private multiplayer alpha
+
+The home page links to the 2–8 player room build at `/multiplayer.html`. It uses Netlify functions and private Shanghai tables in Supabase; server credentials are never shipped to browsers. Optional voice includes mute, speaking indicators and speaker controls, with TURN configuration for reliable cross-network calls. Apply all three Shanghai migrations and configure the Functions runtime before deploying. See [multiplayer setup](docs/multiplayer-setup.md) for the exact setup, device tests, and alpha limitations. Practice mode stays at `/`.
