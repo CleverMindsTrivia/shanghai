@@ -33,3 +33,5 @@ test('eight-player round four reserves three groups per player without exposing 
  assert.equal(run("(root.innerHTML.match(/data-slots=\"3\"/g)||[]).length"),8);
  assert.equal(run("root.innerHTML.includes('Spectator view')"),true);assert.equal(run("root.innerHTML.includes('data-action=\"discard\"')"),false);
 });
+
+test('unchanged lobby polls do not replace buttons while someone is tapping',()=>{const run=harness();run("state.status='waiting';let paints=0;waiting=()=>paints++;lastSignature='';realRender();realRender();");assert.equal(run('paints'),1);run('state.version++;realRender()');assert.equal(run('paints'),2);});
